@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PSA SOID — UniFi Voucher Request Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root {
+    --bg: #07090f; --surface: #0e1420; --card: #121b2b; --card2: #162035;
+    --border: #1e2f47; --border2: #243650;
+    --accent: #00d4ff; --accent2: #0055cc; --accentG: #00ff9d;
+    --text: #dce8f5; --muted: #4d6585; --muted2: #7a9ab8;
+    --success: #00ff9d; --error: #ff3e5e; --warning: #ffb700;
+    --place: #7ec8e3;
+  }
+  *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+  html { scroll-behavior: smooth; }
+  body { font-family: 'Outfit', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+  body::before {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(ellipse 900px 500px at 10% 5%, rgba(0,212,255,0.06) 0%, transparent 65%),
+      radial-gradient(ellipse 700px 500px at 90% 85%, rgba(0,85,204,0.07) 0%, transparent 65%),
+      radial-gradient(ellipse 500px 300px at 50% 50%, rgba(0,255,157,0.03) 0%, transparent 70%);
+  }
+  body::after {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image: linear-gradient(rgba(0,212,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,212,255,0.025) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .wrapper { position:relative; z-index:1; }
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 18px 40px; border-bottom: 1px solid var(--border);
+    background: rgba(7,9,15,0.85); backdrop-filter: blur(14px);
+    position: sticky; top:0; z-index:200;
+  }
+  .logo { display:flex; align-items:center; gap:12px; }
+  .logo-img { width:36px; height:36px; background:white; border-radius:8px; padding:3px; display:flex; align-items:center; justify-content:center; }
+  .logo-img img { width:30px; height:30px; object-fit:contain; border-radius:4px; }
+  .logo-text { font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:600; color:var(--accent); letter-spacing:0.5px; }
+  .logo-sub { font-size:10px; color:var(--muted); letter-spacing:2px; text-transform:uppercase; margin-top:1px; }
+  .header-right { display:flex; align-items:center; gap:12px; }
+  .user-chip { display:none; align-items:center; gap:9px; padding:6px 14px 6px 8px; background:rgba(0,212,255,0.07); border:1px solid rgba(0,212,255,0.18); border-radius:24px; font-size:13px; }
+  .user-chip-avatar { width:26px; height:26px; border-radius:50%; object-fit:cover; flex-shrink:0; }
+  .user-chip-name { font-weight:500; color:var(--text); max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .user-chip-domain { font-size:10px; color:var(--accentG); font-family:'IBM Plex Mono',monospace; }
+  .btn-signout { display:none; padding:6px 14px; background:transparent; border:1px solid var(--border2); border-radius:8px; color:var(--muted2); font-size:12px; font-family:'IBM Plex Mono',monospace; cursor:pointer; transition:all 0.2s; }
+  .btn-signout:hover { border-color:var(--error); color:var(--error); }
+  .status-pill { display:flex; align-items:center; gap:7px; padding:5px 13px; background:rgba(0,255,157,0.08); border:1px solid rgba(0,255,157,0.2); border-radius:20px; font-size:11px; color:var(--success); font-family:'IBM Plex Mono',monospace; }
+  .status-dot { width:6px; height:6px; border-radius:50%; background:var(--success); animation:pulseGlow 2s infinite; }
+  @keyframes pulseGlow { 0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,255,157,0.4)} 50%{opacity:0.6;box-shadow:0 0 0 5px rgba(0,255,157,0)} }
+  #authGate {
+    position:fixed; inset:0; z-index:9000; background:var(--bg);
+    display:flex; align-items:center; justify-content:center; animation: gateIn 0.4s ease;
+  }
+  @keyframes gateIn { from{opacity:0} to{opacity:1} }
+  .auth-box {
+    width:460px; max-width:95vw; background:var(--card); border:1px solid var(--border); border-radius:24px;
+    padding:48px 40px; text-align:center;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(0,212,255,0.05);
+    animation: boxUp 0.45s cubic-bezier(0.34,1.56,0.64,1) 0.1s both;
+  }
+  @keyframes boxUp { from{opacity:0;transform:translateY(32px) scale(0.96)} to{opacity:1;transform:translateY(0) scale(1)} }
+  .auth-psa-logo { width:72px; height:72px; background:white; border-radius:18px; padding:8px; margin:0 auto 20px; display:flex; align-items:center; justify-content:center; box-shadow:0 0 40px rgba(0,212,255,0.15); }
+  .auth-psa-logo img { width:56px; height:56px; object-fit:contain; border-radius:8px; }
+  .auth-title { font-size:22px; font-weight:700; margin-bottom:6px; }
+  .auth-subtitle { font-size:13px; color:var(--muted2); line-height:1.6; margin-bottom:28px; }
+  .auth-subtitle strong { color:var(--accentG); }
+  .google-signin-btn {
+    display:flex; align-items:center; justify-content:center; gap:12px;
+    width:100%; padding:14px 20px; background:#fff; border:none; border-radius:12px;
+    color:#1f1f1f; font-size:15px; font-weight:600; font-family:'Outfit',sans-serif; cursor:pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.08);
+    transition:transform 0.15s, box-shadow 0.15s, background 0.15s; margin-bottom:16px;
+  }
+  .google-signin-btn:hover { background:#f5f5f5; box-shadow: 0 4px 16px rgba(0,0,0,0.4); transform:translateY(-1px); }
+  .google-signin-btn:active { transform:translateY(0); }
+  #googleOneTap { margin:0 auto 14px; }
+  #g_id_onload { display:none; }
+  .auth-note { font-size:11px; color:var(--muted); font-family:'IBM Plex Mono',monospace; line-height:1.8; margin-top:4px; }
+  .auth-note span { color:var(--accentG); }
+  .auth-error { margin-top:14px; padding:12px 16px; background:rgba(255,62,94,0.1); border:1px solid rgba(255,62,94,0.25); border-radius:10px; font-size:12px; color:var(--error); font-family:'IBM Plex Mono',monospace; display:none; text-align:left; line-height:1.7; }
+  .auth-error.show { display:block; animation:shake 0.35s ease; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+  .config-warn { margin-bottom:16px; padding:12px 16px; background:rgba(255,183,0,0.08); border:1px solid rgba(255,183,0,0.25); border-radius:10px; font-size:11px; color:var(--warning); font-family:'IBM Plex Mono',monospace; text-align:left; line-height:1.8; display:none; }
+  .config-warn.show { display:block; }
+  .btn-loading { opacity:0.7; pointer-events:none; }
+  .spinner { width:16px; height:16px; border:2px solid rgba(0,0,0,0.2); border-top-color:#1f1f1f; border-radius:50%; animation:spin 0.7s linear infinite; flex-shrink:0; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  main { max-width:720px; margin:0 auto; padding:56px 20px 80px; }
+  .hero { text-align:center; margin-bottom:48px; animation:fadeUp 0.6s ease both; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+  .hero-badge { display:inline-flex; align-items:center; gap:7px; padding:5px 14px; background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.2); border-radius:20px; font-size:11px; font-family:'IBM Plex Mono',monospace; color:var(--accent); letter-spacing:1.5px; text-transform:uppercase; margin-bottom:20px; }
+  .hero h1 { font-size:clamp(28px,5vw,44px); font-weight:700; line-height:1.15; margin-bottom:14px; letter-spacing:-0.5px; }
+  .hero h1 em { font-style:normal; color:var(--accent); }
+  .hero p { color:var(--muted2); font-size:15px; line-height:1.65; max-width:480px; margin:0 auto; }
+  .verified-banner { display:flex; align-items:center; gap:14px; padding:14px 20px; background:rgba(0,255,157,0.06); border:1px solid rgba(0,255,157,0.18); border-radius:12px; margin-bottom:24px; animation:fadeUp 0.4s ease both; }
+  .verified-avatar { width:42px; height:42px; border-radius:50%; object-fit:cover; border:2px solid rgba(0,255,157,0.3); flex-shrink:0; }
+  .verified-info { flex:1; }
+  .verified-name { font-size:14px; font-weight:600; }
+  .verified-email { font-size:12px; color:var(--accentG); font-family:'IBM Plex Mono',monospace; margin-top:2px; }
+  .verified-badge { padding:3px 10px; background:rgba(0,255,157,0.1); border:1px solid rgba(0,255,157,0.2); border-radius:20px; font-size:10px; font-family:'IBM Plex Mono',monospace; color:var(--accentG); white-space:nowrap; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:32px; margin-bottom:24px; animation:fadeUp 0.6s ease 0.1s both; }
+  .card-title { font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:2px; color:var(--muted); text-transform:uppercase; margin-bottom:24px; display:flex; align-items:center; gap:10px; }
+  .card-title::after { content:''; flex:1; height:1px; background:var(--border); }
+  .form-row { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .form-row-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+  .form-group { margin-bottom:16px; }
+  .form-group label { display:block; font-size:11px; font-weight:600; color:var(--muted2); margin-bottom:8px; text-transform:uppercase; letter-spacing:1px; font-family:'IBM Plex Mono',monospace; }
+  .form-group input, .form-group select, .form-group textarea {
+    width:100%; background:var(--surface); border:1px solid var(--border); border-radius:10px;
+    padding:12px 16px; color:var(--text); font-family:'Outfit',sans-serif; font-size:14px;
+    outline:none; transition:border-color 0.2s, box-shadow 0.2s;
+    appearance:none; -webkit-appearance:none;
+  }
+  .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,212,255,0.1); }
+  .form-group input[readonly] { color:var(--muted2); background:rgba(14,20,32,0.6); cursor:default; }
+  .form-group select { cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%234d6585' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 14px center; padding-right:36px; }
+  .form-group select option { background:var(--surface); }
+  .form-group textarea { resize:vertical; min-height:80px; }
+  #division option[value="__add__"] { color:var(--accentG); font-weight:600; }
+  .add-division-wrap { margin-top:10px; display:none; }
+  .add-division-wrap.visible { display:flex; gap:10px; }
+  .add-division-wrap input { flex:1; background:var(--surface); border:1px solid rgba(0,255,157,0.3); border-radius:10px; padding:11px 14px; color:var(--text); font-family:'Outfit',sans-serif; font-size:14px; outline:none; }
+  .add-division-wrap input:focus { border-color:var(--accentG); box-shadow:0 0 0 3px rgba(0,255,157,0.08); }
+  .btn-add-div { padding:11px 16px; background:rgba(0,255,157,0.1); border:1px solid rgba(0,255,157,0.3); border-radius:10px; color:var(--accentG); font-family:'IBM Plex Mono',monospace; font-size:12px; cursor:pointer; white-space:nowrap; transition:all 0.2s; }
+  .btn-add-div:hover { background:rgba(0,255,157,0.18); }
+  /* Place/Venue field */
+  .place-sub-group select { border-color:rgba(126,200,227,0.35) !important; }
+  .place-sub-group select:focus { border-color:var(--place) !important; box-shadow:0 0 0 3px rgba(126,200,227,0.12) !important; }
+  .place-sub-group input:focus { border-color:var(--place) !important; box-shadow:0 0 0 3px rgba(126,200,227,0.12) !important; }
+  .place-field input:focus { border-color:var(--place) !important; box-shadow:0 0 0 3px rgba(126,200,227,0.12) !important; }
+  .place-field label { color:var(--place) !important; }
+  .reason-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .reason-card { position:relative; cursor:pointer; }
+  .reason-card input[type="radio"] { position:absolute; opacity:0; width:0; height:0; }
+  .reason-label { display:flex; align-items:center; gap:14px; padding:16px 18px; background:var(--surface); border:1px solid var(--border); border-radius:12px; transition:all 0.2s; cursor:pointer; }
+  .reason-label:hover { border-color:rgba(0,212,255,0.4); background:rgba(0,212,255,0.03); }
+  .reason-card input[type="radio"]:checked + .reason-label { background:rgba(0,212,255,0.08); border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,212,255,0.08); }
+  .reason-icon { font-size:26px; line-height:1; }
+  .reason-text { display:flex; flex-direction:column; gap:2px; }
+  .reason-title { font-size:15px; font-weight:600; color:var(--text); }
+  .reason-desc { font-size:11px; color:var(--muted); }
+  .reason-card input[type="radio"]:checked + .reason-label .reason-title { color:var(--accent); }
+  .reason-detail { margin-top:12px; overflow:hidden; max-height:0; opacity:0; transition:max-height 0.35s ease, opacity 0.3s ease; }
+  .reason-detail.visible { max-height:500px; opacity:1; }
+  .reason-detail label { font-size:11px; font-weight:600; color:var(--muted2); margin-bottom:7px; display:block; text-transform:uppercase; letter-spacing:1px; font-family:'IBM Plex Mono',monospace; }
+  .reason-detail input { width:100%; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px 16px; color:var(--text); font-family:'Outfit',sans-serif; font-size:14px; outline:none; transition:border-color 0.2s, box-shadow 0.2s; }
+  .reason-detail input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,212,255,0.1); }
+  .reason-detail .place-sub-group { margin-top:12px; }
+  .reason-detail .place-sub-group label { color:var(--place) !important; }
+  /* Venue select inside reason-detail */
+  .venue-select {
+    width:100%; background:var(--surface); border:1px solid rgba(126,200,227,0.35);
+    border-radius:10px; padding:12px 16px; color:var(--text);
+    font-family:'Outfit',sans-serif; font-size:14px; outline:none;
+    appearance:none; -webkit-appearance:none; cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%237ec8e3' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 14px center; padding-right:36px;
+    transition:border-color 0.2s, box-shadow 0.2s;
+  }
+  .venue-select:focus { border-color:var(--place) !important; box-shadow:0 0 0 3px rgba(126,200,227,0.12); }
+  .venue-select option { background:var(--surface); }
+  .date-range-block { overflow:hidden; max-height:0; opacity:0; transition: max-height 0.35s ease, opacity 0.35s ease, margin 0.3s ease; margin-top:0; }
+  .date-range-block.visible { max-height:260px; opacity:1; margin-top:14px; }
+  .date-range-inner { padding:16px 18px; background:rgba(0,212,255,0.04); border:1px solid rgba(0,212,255,0.15); border-radius:12px; }
+  .date-range-title { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:1.5px; color:var(--accent); text-transform:uppercase; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+  .date-range-title::after { content:''; flex:1; height:1px; background:rgba(0,212,255,0.15); }
+  .date-range-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .date-range-row .form-group { margin-bottom:0; }
+  input[type="date"] { color-scheme: dark; }
+  .date-start-input:focus { border-color:var(--accentG) !important; box-shadow:0 0 0 3px rgba(0,255,157,0.1) !important; }
+  .date-end-input:focus   { border-color:var(--error) !important; box-shadow:0 0 0 3px rgba(255,62,94,0.1) !important; }
+  .date-hint { font-size:11px; color:var(--muted); font-family:'IBM Plex Mono',monospace; margin-top:8px; line-height:1.5; }
+  .date-hint span { color:var(--accentG); }
+  .duration-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .duration-btn { padding:10px 6px; background:var(--surface); border:1px solid var(--border); border-radius:9px; color:var(--muted); font-size:12px; font-family:'IBM Plex Mono',monospace; cursor:pointer; text-align:center; transition:all 0.2s; user-select:none; letter-spacing:0.5px; }
+  .duration-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .duration-btn.active { background:rgba(0,212,255,0.1); border-color:var(--accent); color:var(--accent); }
+  .custom-duration-wrap { margin-top:10px; overflow:hidden; max-height:0; opacity:0; transition:max-height 0.3s ease, opacity 0.3s ease; }
+  .custom-duration-wrap.visible { max-height:60px; opacity:1; }
+  .custom-duration-wrap input { width:100%; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:11px 14px; color:var(--text); font-family:'Outfit',sans-serif; font-size:14px; outline:none; }
+  .custom-duration-wrap input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,212,255,0.1); }
+  .qty-row { display:flex; gap:10px; align-items:center; }
+  .qty-row select { flex:1; }
+  .custom-qty-wrap { overflow:hidden; max-width:0; opacity:0; transition:max-width 0.3s ease, opacity 0.3s ease; }
+  .custom-qty-wrap.visible { max-width:130px; opacity:1; }
+  .custom-qty-wrap input { width:120px; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px 14px; color:var(--text); font-family:'Outfit',sans-serif; font-size:14px; outline:none; }
+  .custom-qty-wrap input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,212,255,0.1); }
+  .server-banner { display:flex; align-items:center; gap:10px; padding:10px 16px; border-radius:10px; margin-bottom:20px; font-size:12px; font-family:'IBM Plex Mono',monospace; border:1px solid; transition:all 0.3s; }
+  .server-banner.checking { background:rgba(77,101,133,0.1); border-color:rgba(77,101,133,0.3); color:var(--muted); }
+  .server-banner.online   { background:rgba(0,255,157,0.08); border-color:rgba(0,255,157,0.25); color:var(--success); }
+  .server-banner.offline  { background:rgba(255,62,94,0.08); border-color:rgba(255,62,94,0.25); color:var(--error); }
+  .server-banner-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .server-banner.checking .server-banner-dot { background:var(--muted); }
+  .server-banner.online   .server-banner-dot { background:var(--success); animation:pulseGlow 2s infinite; }
+  .server-banner.offline  .server-banner-dot { background:var(--error); }
+  .email-preview { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 18px; font-size:12px; color:var(--muted); font-family:'IBM Plex Mono',monospace; line-height:2; }
+  .email-preview strong { color:var(--text); }
+  .divider { border:none; border-top:1px solid var(--border); margin:24px 0; }
+  .btn-submit { width:100%; padding:15px; background:linear-gradient(135deg, var(--accent), var(--accent2)); border:none; border-radius:11px; color:white; font-size:15px; font-weight:600; font-family:'Outfit',sans-serif; cursor:pointer; margin-top:8px; position:relative; overflow:hidden; transition:opacity 0.2s, transform 0.1s; letter-spacing:0.3px; }
+  .btn-submit::before { content:''; position:absolute; inset:0; background:linear-gradient(135deg,rgba(255,255,255,0.1),transparent); }
+  .btn-submit:hover { opacity:0.9; }
+  .btn-submit:active { transform:scale(0.995); }
+  .btn-submit:disabled { opacity:0.5; cursor:not-allowed; }
+  .field-note { font-size:11px; color:var(--muted); font-family:'IBM Plex Mono',monospace; margin-top:6px; line-height:1.5; }
+  .field-note span { color:var(--accent); }
+  .history-section { animation:fadeUp 0.6s ease 0.2s both; }
+  .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  .section-title { font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:2px; color:var(--muted); text-transform:uppercase; }
+  .count-badge { padding:2px 9px; background:rgba(0,212,255,0.1); border:1px solid rgba(0,212,255,0.2); border-radius:10px; font-size:11px; color:var(--accent); font-family:'IBM Plex Mono',monospace; }
+  .request-item { background:var(--card); border:1px solid var(--border); border-radius:13px; padding:16px 20px; margin-bottom:10px; display:flex; align-items:flex-start; justify-content:space-between; transition:border-color 0.2s; gap:12px; }
+  .request-item:hover { border-color:rgba(0,212,255,0.3); }
+  .req-left { display:flex; align-items:flex-start; gap:14px; flex:1; min-width:0; }
+  .req-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .req-icon.pending  { background:rgba(255,183,0,0.12); }
+  .req-icon.approved { background:rgba(0,255,157,0.12); }
+  .req-info { flex:1; min-width:0; }
+  .req-info h4 { font-size:14px; font-weight:500; margin-bottom:3px; }
+  .req-info .req-meta { font-size:12px; color:var(--muted); font-family:'IBM Plex Mono',monospace; }
+  .req-info .req-subject { font-size:12px; color:var(--accent); font-family:'IBM Plex Mono',monospace; margin-top:2px; }
+  .req-info .req-place   { font-size:12px; color:var(--place); font-family:'IBM Plex Mono',monospace; margin-top:2px; }
+  .req-right { text-align:right; flex-shrink:0; }
+  .status-tag { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:8px; font-size:11px; font-family:'IBM Plex Mono',monospace; font-weight:700; letter-spacing:0.5px; margin-bottom:4px; }
+  .status-tag.pending  { background:rgba(255,183,0,0.1); color:var(--warning); }
+  .status-tag.approved { background:rgba(0,255,157,0.1); color:var(--success); }
+  .req-date { font-size:11px; color:var(--muted); }
+  .toast { position:fixed; top:80px; right:20px; z-index:9999; padding:14px 20px; border-radius:12px; font-size:14px; display:flex; align-items:center; gap:10px; animation:slideIn 0.3s ease; max-width:380px; font-family:'Outfit',sans-serif; }
+  @keyframes slideIn { from{transform:translateX(120px);opacity:0} to{transform:translateX(0);opacity:1} }
+  .toast.success { background:rgba(0,255,157,0.15); border:1px solid rgba(0,255,157,0.3); color:var(--success); }
+  .toast.error   { background:rgba(255,62,94,0.15);  border:1px solid rgba(255,62,94,0.3);  color:var(--error); }
+  .toast.info    { background:rgba(0,212,255,0.12);  border:1px solid rgba(0,212,255,0.25); color:var(--accent); }
+  .toast.warning { background:rgba(255,183,0,0.12);  border:1px solid rgba(255,183,0,0.3);  color:var(--warning); }
+  @media(max-width:640px) {
+    header { padding:14px 18px; }
+    main { padding:36px 14px 60px; }
+    .form-row, .form-row-3 { grid-template-columns:1fr; }
+    .duration-grid { grid-template-columns:repeat(2,1fr); }
+    .reason-grid { grid-template-columns:1fr; }
+    .card { padding:20px; }
+    .auth-box { padding:36px 24px; }
+    .date-range-row { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <!-- AUTH GATE -->
+  <div id="authGate">
+    <div class="auth-box">
+      <div class="auth-psa-logo">
+        <img src="https://upload.wikimedia.org/wikipedia/en/thumb/3/3a/PSA_Philippines_logo.svg/200px-PSA_Philippines_logo.svg.png"
+             onerror="this.parentElement.innerHTML='<span style=font-size:28px>📊</span>'" />
+      </div>
+      <div class="auth-title">PSA SOID Portal</div>
+      <div class="auth-subtitle">Sign in with your <strong>@psa.gov.ph</strong> Google Workspace account to continue.</div>
+      <div class="config-warn" id="configWarn">
+        ⚙️ <strong>Setup required:</strong> Replace <code>YOUR_GOOGLE_CLIENT_ID_HERE</code> with your actual Google OAuth Client ID.
+      </div>
+      <button class="google-signin-btn" id="googleSignInBtn" onclick="startGoogleSignIn()">
+        <svg width="20" height="20" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+        </svg>
+        <span id="googleBtnText">Sign in with Google</span>
+      </button>
+      <div id="g_id_onload" data-client_id="YOUR_GOOGLE_CLIENT_ID_HERE" data-callback="handleGoogleCredential" data-auto_prompt="false"></div>
+      <div id="googleRendered" style="display:none; justify-content:center; margin-bottom:14px;">
+        <div class="g_id_signin" data-type="standard" data-shape="rectangular" data-theme="outline" data-text="signin_with" data-size="large" data-logo_alignment="left"></div>
+      </div>
+      <div class="auth-error" id="authError"></div>
+      <div class="auth-note">🔒 Only <span>@psa.gov.ph</span> Google Workspace accounts are accepted.</div>
+    </div>
+  </div>
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-img">
+        <img src="https://upload.wikimedia.org/wikipedia/en/thumb/3/3a/PSA_Philippines_logo.svg/200px-PSA_Philippines_logo.svg.png" onerror="this.parentElement.innerHTML='📊'" />
+      </div>
+      <div>
+        <div class="logo-text">PSA SOID</div>
+        <div class="logo-sub">UniFi Portal</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-pill"><div class="status-dot"></div> ONLINE</div>
+      <div class="user-chip" id="userChip">
+        <img class="user-chip-avatar" id="userChipAvatar" src="" alt="" onerror="this.style.display='none'" />
+        <div>
+          <div class="user-chip-name" id="userChipName">—</div>
+          <div class="user-chip-domain" id="userChipDomain">—</div>
+        </div>
+      </div>
+      <button class="btn-signout" id="btnSignOut" onclick="signOut()">⏻ Sign Out</button>
+    </div>
+  </header>
+  <!-- MAIN -->
+  <main id="mainContent" style="display:none;">
+    <div class="hero">
+      <div class="hero-badge">⚡ PSA SOID — CLIENT PORTAL</div>
+      <h1>Request Your<br><em>WiFi Voucher</em></h1>
+      <p>Submit your voucher request below. Our team will review and send your voucher code via email.</p>
+    </div>
+    <div class="verified-banner" id="verifiedBanner">
+      <img class="verified-avatar" id="verifiedAvatar" src="" alt="" onerror="this.style.display='none'" />
+      <div class="verified-info">
+        <div class="verified-name" id="verifiedName">—</div>
+        <div class="verified-email" id="verifiedEmail">—</div>
+      </div>
+      <div class="verified-badge">✓ GOOGLE VERIFIED</div>
+    </div>
+    <div class="card">
+      <div class="card-title">New Voucher Request</div>
+      <div class="server-banner checking" id="serverBanner">
+        <div class="server-banner-dot"></div>
+        <span id="serverBannerText">Connecting to server...</span>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>First Name</label>
+          <input type="text" id="firstName" placeholder="Auto-filled from Google" />
+        </div>
+        <div class="form-group">
+          <label>Last Name</label>
+          <input type="text" id="lastName" placeholder="Auto-filled from Google" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Email Address <span style="color:var(--accentG);font-size:10px;">(verified · @psa.gov.ph)</span></label>
+        <input type="email" id="email" readonly placeholder="Verified via Google sign-in" />
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Division / Section</label>
+          <select id="division" onchange="onDivisionChange()">
+            <option value="">— Select Division —</option>
+          </select>
+          <div class="add-division-wrap" id="addDivWrap">
+            <input type="text" id="newDivInput" placeholder="Type new division name..." />
+            <button class="btn-add-div" onclick="addNewDivision()">➕ Add</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Room / Unit / Location <span style="color:var(--muted);font-size:9px;margin-left:4px;">(where you are)</span></label>
+          <input type="text" id="room" placeholder="e.g. Room 201, Lobby, Hall A" oninput="updatePreview()" />
+        </div>
+      </div>
+      <!-- REASON -->
+      <div class="form-group">
+        <label>Reason of Request</label>
+        <div class="reason-grid">
+          <label class="reason-card">
+            <input type="radio" name="reason" value="Visitor" onchange="onReasonChange('Visitor')" />
+            <div class="reason-label">
+              <div class="reason-icon">👤</div>
+              <div class="reason-text">
+                <span class="reason-title">Visitor</span>
+                <span class="reason-desc">Guest / walk-in access</span>
+              </div>
+            </div>
+          </label>
+          <label class="reason-card">
+            <input type="radio" name="reason" value="Event" onchange="onReasonChange('Event')" />
+            <div class="reason-label">
+              <div class="reason-icon">🎉</div>
+              <div class="reason-text">
+                <span class="reason-title">Event</span>
+                <span class="reason-desc">Meeting / conference / function</span>
+              </div>
+            </div>
+          </label>
+        </div>
+        <!-- Detail fields -->
+        <div class="reason-detail" id="reasonDetail">
+          <label id="reasonDetailLabel">Visitor Name / Title</label>
+          <input type="text" id="reasonSubject" placeholder="e.g. John Smith — CEO, Acme Corp" oninput="updatePreview()" />
+
+          <!-- ── VENUE / PLACE OF EVENT (DROPDOWN + FLOOR LEVEL) ── -->
+          <div class="place-sub-group" style="margin-top:14px;">
+            <label id="placeLabel" style="color:var(--place);">Venue / Place of Event
+              <span style="color:var(--muted);font-size:9px;margin-left:4px;">(required for events)</span>
+            </label>
+
+            <!-- Venue dropdown -->
+            <select class="venue-select" id="placeOfEventSelect" onchange="onPlaceSelectChange()">
+              <option value="">— Select Venue —</option>
+              <option value="PSA HQ">PSA HQ</option>
+              <option value="TAM">TAM</option>
+              <option value="CVEA">CVEA</option>
+              <option value="CRS">CRS</option>
+              <option value="__custom__">✏️  Custom (type below)...</option>
+            </select>
+
+            <!-- Custom venue input (shows when Custom selected) -->
+            <div id="placeCustomWrap" style="display:none;margin-top:8px;">
+              <input type="text" id="placeCustomInput"
+                     placeholder="e.g. Hotel Sofitel Manila, PICC, Marriott..."
+                     oninput="updatePlaceAndPreview()"
+                     style="border-color:rgba(126,200,227,0.3);" />
+            </div>
+
+            <!-- Floor / Room level (shows when any venue selected) -->
+            <div id="placeFloorWrap" style="display:none;margin-top:10px;">
+              <label style="color:var(--place) !important;font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px;">
+                Floor Level / Room / Area
+              </label>
+              <input type="text" id="placeFloorLevel"
+                     placeholder="e.g. 3rd Floor, Room 301, Lobby, Ballroom A"
+                     oninput="updatePlaceAndPreview()"
+                     style="border-color:rgba(126,200,227,0.25);" />
+            </div>
+
+            <div class="field-note" id="placeNote" style="margin-top:8px;">
+              📍 Appears as <span>Place of Event</span> in the admin panel and Voucher Search.
+            </div>
+          </div>
+
+          <!-- DATE RANGE -->
+          <div class="date-range-block" id="dateRangeBlock">
+            <div class="date-range-inner">
+              <div class="date-range-title" id="dateRangeTitle">📅 Event / Visit Dates</div>
+              <div class="date-range-row">
+                <div class="form-group">
+                  <label>Start Date</label>
+                  <input type="date" id="eventStartDate" class="date-start-input" onchange="updatePreview()" />
+                </div>
+                <div class="form-group">
+                  <label>End Date</label>
+                  <input type="date" id="eventEndDate" class="date-end-input" onchange="updatePreview()" />
+                </div>
+              </div>
+              <div class="date-hint">📌 These dates <span>auto-populate the Lifecycle Monitor</span> in the admin panel and are pre-filled in the voucher send modal.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- DURATION -->
+      <div class="form-group">
+        <label>Voucher Duration</label>
+        <div class="duration-grid" id="durationGrid">
+          <button type="button" class="duration-btn active" data-value="1 Day">1 DAY</button>
+          <button type="button" class="duration-btn" data-value="2 Days">2 DAYS</button>
+          <button type="button" class="duration-btn" data-value="3 Days">3 DAYS</button>
+          <button type="button" class="duration-btn" data-value="5 Days">5 DAYS</button>
+          <button type="button" class="duration-btn" data-value="1 Week">1 WEEK</button>
+          <button type="button" class="duration-btn" data-value="10 Days">10 DAYS</button>
+          <button type="button" class="duration-btn" data-value="1 Month">1 MONTH</button>
+          <button type="button" class="duration-btn" data-value="Custom">CUSTOM</button>
+        </div>
+        <div class="custom-duration-wrap" id="customDurationWrap">
+          <input type="text" id="customDurationInput" placeholder="e.g. 2 Weeks, 45 Days, 3 Hours..." oninput="onCustomDurationInput()" />
+        </div>
+      </div>
+      <!-- QUANTITY -->
+      <div class="form-group">
+        <label>Number of Vouchers</label>
+        <div class="qty-row">
+          <select id="quantity" onchange="onQtyChange()">
+            <option value="1">1 Voucher</option>
+            <option value="2">2 Vouchers</option>
+            <option value="3">3 Vouchers</option>
+            <option value="5">5 Vouchers</option>
+            <option value="10">10 Vouchers</option>
+            <option value="20">20 Vouchers</option>
+            <option value="50">50 Vouchers</option>
+            <option value="custom">Custom...</option>
+          </select>
+          <div class="custom-qty-wrap" id="customQtyWrap">
+            <input type="number" id="customQtyInput" min="1" max="999" placeholder="e.g. 25" oninput="updatePreview()" />
+          </div>
+        </div>
+      </div>
+      <!-- NOTES -->
+      <div class="form-group">
+        <label>Additional Notes <span style="color:var(--muted);font-size:10px;">(Optional)</span></label>
+        <textarea id="notes" placeholder="e.g. Guest names, event details, special instructions..."></textarea>
+      </div>
+      <hr class="divider" />
+      <div class="email-preview">
+        📡 Server: <strong id="previewServer">—</strong><br>
+        Requestor: <strong id="previewEmail">—</strong><br>
+        Summary: <strong id="previewSubject">—</strong><br>
+        <span id="previewPlaceRow" style="display:none;">Place: <strong id="previewPlace" style="color:var(--place);">—</strong><br></span>
+        <span id="previewDatesRow" style="display:none;">Dates: <strong id="previewDates" style="color:var(--accentG);">—</strong></span>
+      </div>
+      <button type="button" class="btn-submit" id="submitBtn" onclick="submitRequest()">
+        📤 &nbsp; Send Voucher Request
+      </button>
+    </div>
+    <!-- HISTORY -->
+    <div class="history-section">
+      <div class="section-header">
+        <div class="section-title">— My Requests This Session</div>
+        <div class="count-badge" id="historyCount">0 TOTAL</div>
+      </div>
+      <div id="requestHistory"></div>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast success" style="display:none;"></div>
+<script>
+// ══════════════════════════════════════════════════
+//  CONFIG — EDIT THESE
+// ══════════════════════════════════════════════════
+const GOOGLE_CLIENT_ID = '1053845459903-3h2dsid5ghojun2nkm1iviinqgh23p6b.apps.googleusercontent.com';
+const NGROK_URL        = 'https://unaggressive-larhonda-oversoothing.ngrok-free.dev';
+const ALLOWED_DOMAIN   = 'psa.gov.ph';
+const _base = (location.protocol === 'file:') ? 'http://localhost:8080' : NGROK_URL;
+// ══════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════
+let currentUser       = null;
+let selectedDuration  = '1 Day';
+let requests          = [];
+let googleInitialized = false;
+// ══════════════════════════════════════════════════
+//  PLACE OF EVENT — DROPDOWN + FLOOR LEVEL HELPERS
+// ══════════════════════════════════════════════════
+function getPlaceValue() {
+  const sel = document.getElementById('placeOfEventSelect').value;
+  if (!sel || sel === '') return '';
+  const floor = (document.getElementById('placeFloorLevel').value || '').trim();
+  let base = '';
+  if (sel === '__custom__') {
+    base = (document.getElementById('placeCustomInput').value || '').trim();
+  } else {
+    base = sel;
+  }
+  if (!base) return '';
+  return floor ? base + ' — ' + floor : base;
+}
+
+function onPlaceSelectChange() {
+  const sel        = document.getElementById('placeOfEventSelect').value;
+  const customWrap = document.getElementById('placeCustomWrap');
+  const floorWrap  = document.getElementById('placeFloorWrap');
+  if (sel === '') {
+    customWrap.style.display = 'none';
+    floorWrap.style.display  = 'none';
+  } else if (sel === '__custom__') {
+    customWrap.style.display = 'block';
+    floorWrap.style.display  = 'block';
+    document.getElementById('placeCustomInput').focus();
+  } else {
+    customWrap.style.display = 'none';
+    floorWrap.style.display  = 'block';
+  }
+  updatePlaceAndPreview();
+}
+
+function updatePlaceAndPreview() {
+  updatePreview();
+}
+
+function resetPlaceFields() {
+  document.getElementById('placeOfEventSelect').value = '';
+  const ci = document.getElementById('placeCustomInput');
+  const fl = document.getElementById('placeFloorLevel');
+  if (ci) ci.value = '';
+  if (fl) fl.value = '';
+  document.getElementById('placeCustomWrap').style.display = 'none';
+  document.getElementById('placeFloorWrap').style.display  = 'none';
+}
+// ══════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════
+window.onload = function () {
+  populateDivisions();
+  checkServer();
+  setInterval(checkServer, 30000);
+  renderHistory();
+  checkClientIdConfig();
+  const tryInit = setInterval(() => {
+    if (typeof google !== 'undefined' && google.accounts) {
+      clearInterval(tryInit);
+      initGoogleAuth();
+    }
+  }, 200);
+  setTimeout(() => clearInterval(tryInit), 8000);
+};
+function checkClientIdConfig() {
+  if (GOOGLE_CLIENT_ID === 'YOUR_GOOGLE_CLIENT_ID_HERE') {
+    document.getElementById('configWarn').classList.add('show');
+    const btn = document.getElementById('googleSignInBtn');
+    btn.disabled = true; btn.style.opacity = '0.4';
+    btn.title = 'Configure your Google Client ID first';
+  }
+}
+// ══════════════════════════════════════════════════
+//  GOOGLE OAUTH
+// ══════════════════════════════════════════════════
+function initGoogleAuth() {
+  if (GOOGLE_CLIENT_ID === 'YOUR_GOOGLE_CLIENT_ID_HERE') return;
+  try {
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential,
+      auto_select: false, cancel_on_tap_outside: true, hd: ALLOWED_DOMAIN,
+    });
+    googleInitialized = true;
+  } catch (e) {
+    showAuthError('⚠️ Google sign-in failed to initialize. Check your Client ID and authorized origins.');
+  }
+}
+function startGoogleSignIn() {
+  if (GOOGLE_CLIENT_ID === 'YOUR_GOOGLE_CLIENT_ID_HERE') { showAuthError('⚙️ Please configure your Google Client ID first.'); return; }
+  if (!googleInitialized || typeof google === 'undefined') { showAuthError('⏳ Google sign-in is still loading. Please wait and try again.'); return; }
+  const btn = document.getElementById('googleSignInBtn');
+  btn.classList.add('btn-loading');
+  document.getElementById('googleBtnText').textContent = 'Opening Google...';
+  google.accounts.id.prompt((notification) => {
+    btn.classList.remove('btn-loading');
+    document.getElementById('googleBtnText').textContent = 'Sign in with Google';
+    if (notification.isNotDisplayed() || notification.isSkippedMoment()) renderGoogleButton();
+  });
+}
+function handleGoogleCredential(response) {
+  try {
+    const payload = JSON.parse(atob(response.credential.split('.')[1]));
+    processGoogleUser(payload);
+  } catch (e) {
+    showAuthError('❌ Failed to read your Google credential. Please try again.');
+  }
+}
+function processGoogleUser(profile) {
+  const email = (profile.email || '').toLowerCase().trim();
+  if (!email.endsWith('@' + ALLOWED_DOMAIN)) {
+    showAuthError(`⛔ Access denied.\n\nOnly <strong>@${ALLOWED_DOMAIN}</strong> accounts are allowed.\n\nYou signed in as: <strong>${email}</strong>`);
+    return;
+  }
+  const firstName = profile.given_name  || profile.name?.split(' ')[0]   || '';
+  const lastName  = profile.family_name || profile.name?.split(' ').slice(1).join(' ') || '';
+  currentUser = { name: profile.name || `${firstName} ${lastName}`.trim(), firstName, lastName, email, picture: profile.picture || '' };
+  onAuthSuccess();
+}
+function renderGoogleButton() {
+  const wrap = document.getElementById('googleRendered');
+  const customBtn = document.getElementById('googleSignInBtn');
+  wrap.style.display = 'flex'; customBtn.style.display = 'none';
+  try {
+    google.accounts.id.renderButton(wrap.querySelector('.g_id_signin'), { theme:'outline', size:'large', shape:'rectangular', text:'signin_with', logo_alignment:'left', width:'380' });
+  } catch (e) {
+    customBtn.style.display = 'flex'; wrap.style.display = 'none';
+    showAuthError('❌ Google sign-in failed to render. Check your Client ID.');
+  }
+}
+function onAuthSuccess() {
+  document.getElementById('authGate').style.display   = 'none';
+  document.getElementById('userChip').style.display   = 'flex';
+  document.getElementById('btnSignOut').style.display = 'inline-block';
+  const avatarEl = document.getElementById('userChipAvatar');
+  if (currentUser.picture) { avatarEl.src = currentUser.picture; avatarEl.style.display='block'; } else { avatarEl.style.display = 'none'; }
+  document.getElementById('userChipName').textContent   = currentUser.name;
+  document.getElementById('userChipDomain').textContent = currentUser.email;
+  const vAvatar = document.getElementById('verifiedAvatar');
+  if (currentUser.picture) { vAvatar.src = currentUser.picture; vAvatar.style.display='block'; } else { vAvatar.style.display = 'none'; }
+  document.getElementById('verifiedName').textContent  = currentUser.name;
+  document.getElementById('verifiedEmail').textContent = currentUser.email;
+  document.getElementById('firstName').value = currentUser.firstName;
+  document.getElementById('lastName').value  = currentUser.lastName;
+  document.getElementById('email').value     = currentUser.email;
+  document.getElementById('mainContent').style.display = 'block';
+  document.getElementById('previewServer').textContent  = _base;
+  updatePreview();
+  showToast(`👋 Welcome, ${currentUser.firstName || currentUser.name}!`, 'success');
+}
+function signOut() {
+  if (typeof google !== 'undefined' && google.accounts) { try { google.accounts.id.disableAutoSelect(); } catch {} }
+  currentUser = null;
+  document.getElementById('authGate').style.display    = 'flex';
+  document.getElementById('mainContent').style.display = 'none';
+  document.getElementById('userChip').style.display    = 'none';
+  document.getElementById('btnSignOut').style.display  = 'none';
+  document.getElementById('authError').classList.remove('show');
+  ['firstName','lastName','email','room','notes','reasonSubject','customDurationInput','customQtyInput','eventStartDate','eventEndDate']
+    .forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  showToast('Signed out successfully.', 'info');
+}
+function showAuthError(msg) { const el = document.getElementById('authError'); el.innerHTML = msg; el.classList.add('show'); }
+// ══════════════════════════════════════════════════
+//  DIVISIONS
+// ══════════════════════════════════════════════════
+const DEFAULT_DIVISIONS = [
+  "ONS","PMS","SMU","ICU","LS","IAD","FMD","GMD","CRCSO ODNS","CRS OANS","CRMD","VSD","CRSD",
+  "FAS OANS","AD","BD","GSD","HRD","SSO ODNS","SSO OANS","IESD","DHSD","SDSD","PHDSD","LDRSSD",
+  "LSSD","ESSS OANS","PSD","SSSS-SSD","ISD","TSD","CSD","LPSD","FSD","MAS OANS","PAD","EIAD",
+  "SAD","ENRAD","AAD","SEAD","CTCO ODNS","NCS OANS","SICD","CPCD","AFCD","PHCD","SS OANS","SPPD",
+  "SS-SSD","SCD","ITDS OANS","SDD","SOID","SQAD","RDMD","KMCD","CBSS OANS","CBMS-PCD","CBSD",
+  "PRO-ODNS","PCMS OANS","PPCD","MED","ROS OANS","IVD","IDPMD","RMD","SISS OANS","ISMD","DCRPID",
+  "ICD","UCDMS OANS","SPUCD","GSUCD","FPSUCD","FMCMS OANS","FGD"
+];
+const STORAGE_DIV_KEY = 'psa_soid_custom_divisions';
+function getExtraDivisions()    { try { return JSON.parse(localStorage.getItem(STORAGE_DIV_KEY))||[]; } catch { return []; } }
+function saveExtraDivisions(arr){ localStorage.setItem(STORAGE_DIV_KEY, JSON.stringify(arr)); }
+function getAllDivisions() {
+  const extras = getExtraDivisions();
+  return [...DEFAULT_DIVISIONS, ...extras.filter(d=>!DEFAULT_DIVISIONS.includes(d))].sort((a,b)=>a.localeCompare(b));
+}
+function populateDivisions() {
+  const sel = document.getElementById('division');
+  const current = sel.value;
+  sel.innerHTML = '<option value="">— Select Division —</option>';
+  getAllDivisions().forEach(d => { const o = document.createElement('option'); o.value=d; o.textContent=d; sel.appendChild(o); });
+  const addOpt = document.createElement('option'); addOpt.value='__add__'; addOpt.textContent='➕ Add New Division'; sel.appendChild(addOpt);
+  if (current) sel.value = current;
+}
+function onDivisionChange() {
+  const val = document.getElementById('division').value;
+  document.getElementById('addDivWrap').classList.toggle('visible', val==='__add__');
+  if (val==='__add__') document.getElementById('newDivInput').focus();
+  updatePreview();
+}
+function addNewDivision() {
+  const input = document.getElementById('newDivInput');
+  const name  = input.value.trim().toUpperCase();
+  if (!name) { showToast('⚠️ Enter a division name.','error'); return; }
+  if (getAllDivisions().includes(name)) { document.getElementById('division').value = name; document.getElementById('addDivWrap').classList.remove('visible'); input.value = ''; showToast(`"${name}" already exists — selected.`,'info'); return; }
+  const extras = getExtraDivisions(); extras.push(name); saveExtraDivisions(extras);
+  populateDivisions();
+  document.getElementById('division').value = name;
+  document.getElementById('addDivWrap').classList.remove('visible');
+  input.value = ''; showToast(`✅ Division "${name}" added!`,'success'); updatePreview();
+}
+// ══════════════════════════════════════════════════
+//  SERVER CHECK
+// ══════════════════════════════════════════════════
+async function checkServer() {
+  const banner = document.getElementById('serverBanner');
+  const txt    = document.getElementById('serverBannerText');
+  try {
+    const res = await fetch(`${_base}/ping`, { method:'GET', signal:AbortSignal.timeout(5000), headers:{'ngrok-skip-browser-warning':'true'} });
+    if (res.ok) { banner.className='server-banner online'; txt.textContent='✔ Server is online — ready to receive requests'; }
+    else throw new Error();
+  } catch {
+    banner.className='server-banner offline'; txt.textContent='✖ Server offline — make sure server.py + ngrok are running on the admin PC';
+  }
+}
+// ══════════════════════════════════════════════════
+//  REASON / DURATION / QTY
+// ══════════════════════════════════════════════════
+function onReasonChange(type) {
+  const detail     = document.getElementById('reasonDetail');
+  const label      = document.getElementById('reasonDetailLabel');
+  const input      = document.getElementById('reasonSubject');
+  const dateBlock  = document.getElementById('dateRangeBlock');
+  const dateTitle  = document.getElementById('dateRangeTitle');
+  const placeLabel = document.getElementById('placeLabel');
+  const placeNote  = document.getElementById('placeNote');
+  const placeSelect= document.getElementById('placeOfEventSelect');
+  if (type === 'Visitor') {
+    label.textContent = 'Visitor Name / Title';
+    input.placeholder = 'e.g. John Smith — CEO, Acme Corp';
+    placeLabel.innerHTML = 'Visitor\'s Company / Origin <span style="color:var(--muted);font-size:9px;margin-left:4px;">(optional)</span>';
+    placeNote.innerHTML  = '📍 Helps the admin identify where the visitor is from. Shown as <span>Place of Event</span> in the admin panel.';
+    dateTitle.innerHTML  = '📅 Visit Dates <span style="color:var(--muted);font-size:9px;margin-left:4px;">OPTIONAL</span>';
+    // Update dropdown placeholder for visitor context
+    placeSelect.options[0].textContent = '— Select Office / Origin —';
+  } else {
+    label.textContent = 'Event Name / Subject';
+    input.placeholder = 'e.g. Annual General Meeting 2025';
+    placeLabel.innerHTML = 'Venue / Place of Event <span style="color:var(--muted);font-size:9px;margin-left:4px;">(required)</span>';
+    placeNote.innerHTML  = '📍 Where the event is held. Appears as <span>Place of Event</span> in the admin panel and Voucher Search.';
+    dateTitle.innerHTML  = '📅 Event Dates';
+    placeSelect.options[0].textContent = '— Select Venue —';
+  }
+  detail.classList.add('visible');
+  dateBlock.classList.add('visible');
+  updatePreview();
+}
+document.getElementById('durationGrid').addEventListener('click', function(e) {
+  const btn = e.target.closest('.duration-btn'); if (!btn) return;
+  document.querySelectorAll('.duration-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const val = btn.dataset.value;
+  const wrap = document.getElementById('customDurationWrap');
+  if (val === 'Custom') {
+    wrap.classList.add('visible');
+    selectedDuration = document.getElementById('customDurationInput').value.trim() || '';
+  } else {
+    wrap.classList.remove('visible');
+    selectedDuration = val;
+  }
+  updatePreview();
+});
+function onCustomDurationInput() { selectedDuration = document.getElementById('customDurationInput').value.trim(); updatePreview(); }
+function onQtyChange() {
+  document.getElementById('customQtyWrap').classList.toggle('visible', document.getElementById('quantity').value === 'custom');
+  updatePreview();
+}
+function getQuantity() {
+  const sel = document.getElementById('quantity').value;
+  return sel === 'custom' ? (parseInt(document.getElementById('customQtyInput').value) || 0) : parseInt(sel);
+}
+// ══════════════════════════════════════════════════
+//  LIVE PREVIEW
+// ══════════════════════════════════════════════════
+function updatePreview() {
+  const fn  = document.getElementById('firstName').value;
+  const ln  = document.getElementById('lastName').value;
+  const em  = document.getElementById('email').value;
+  const qty = getQuantity();
+  const place     = getPlaceValue();
+  const startDate = document.getElementById('eventStartDate').value;
+  const endDate   = document.getElementById('eventEndDate').value;
+  const name = (fn||ln) ? `${fn} ${ln}`.trim() : 'Your Name';
+  document.getElementById('previewEmail').textContent   = em || '—';
+  document.getElementById('previewSubject').textContent = `Voucher Request — ${name} [${selectedDuration||'Custom'} × ${qty||1}]`;
+  const placeRow = document.getElementById('previewPlaceRow');
+  if (place) { document.getElementById('previewPlace').textContent = place; placeRow.style.display = ''; }
+  else { placeRow.style.display = 'none'; }
+  const datesRow = document.getElementById('previewDatesRow');
+  if (startDate || endDate) { document.getElementById('previewDates').textContent = `${startDate||'?'} → ${endDate||'?'}`; datesRow.style.display = ''; }
+  else { datesRow.style.display = 'none'; }
+}
+['firstName','lastName'].forEach(id => document.getElementById(id).addEventListener('input', updatePreview));
+// ══════════════════════════════════════════════════
+//  SUBMIT
+// ══════════════════════════════════════════════════
+async function submitRequest() {
+  if (!currentUser) { showToast('⚠️ Please sign in first.','error'); return; }
+  const fn           = document.getElementById('firstName').value.trim();
+  const ln           = document.getElementById('lastName').value.trim();
+  const em           = document.getElementById('email').value.trim();
+  const room         = document.getElementById('room').value.trim();
+  const divisionVal  = document.getElementById('division').value;
+  const reasonEl     = document.querySelector('input[name="reason"]:checked');
+  const reason_subject = document.getElementById('reasonSubject').value.trim();
+  const place_of_event = getPlaceValue();  // ← venue dropdown + floor level combined
+  const qty            = getQuantity();
+  const notes          = document.getElementById('notes').value.trim();
+  const eventStartDate = document.getElementById('eventStartDate').value;
+  const eventEndDate   = document.getElementById('eventEndDate').value;
+  // VALIDATION
+  if (!fn || !ln)           { showToast('⚠️ Please fill in your full name.','error'); return; }
+  if (!em || !em.endsWith('@'+ALLOWED_DOMAIN)) { showToast(`⚠️ Only @${ALLOWED_DOMAIN} emails are accepted.`,'error'); return; }
+  if (!divisionVal || divisionVal==='__add__') { showToast('⚠️ Please select or add your Division.','error'); return; }
+  if (!room)                { showToast('⚠️ Room / Location is required.','error'); return; }
+  if (!reasonEl)            { showToast('⚠️ Please select a reason — Visitor or Event.','error'); return; }
+  if (!reason_subject)      { showToast(`⚠️ Please enter the ${reasonEl.value==='Visitor'?'Visitor Name / Title':'Event Name / Subject'}.`,'error'); return; }
+  if (!selectedDuration)    { showToast('⚠️ Please select or enter a duration.','error'); return; }
+  if (!qty || qty < 1)      { showToast('⚠️ Please enter a valid number of vouchers.','error'); return; }
+  if (eventStartDate && eventEndDate && eventEndDate < eventStartDate) { showToast('⚠️ End date cannot be before start date.','error'); return; }
+  if (reasonEl.value === 'Event' && (!eventStartDate || !eventEndDate)) { showToast('⚠️ Please provide start and end dates for the event.','error'); return; }
+  if (reasonEl.value === 'Event' && !place_of_event) { showToast('⚠️ Please select or enter the venue / place of event.','error'); return; }
+  const submitBtn = document.getElementById('submitBtn');
+  submitBtn.disabled = true; submitBtn.textContent = '⏳  Submitting...';
+  try {
+    const payload = {
+      first_name: fn, last_name: ln, email: em, division: divisionVal, room,
+      reason: reasonEl.value, reason_subject, place_of_event,
+      duration: selectedDuration, quantity: qty, notes,
+      event_start_date: eventStartDate || '', event_end_date: eventEndDate || '',
+      google_verified: true, submitted_by_email: em,
+    };
+    const res  = await fetch(`${_base}/request`, {
+      method:'POST', headers:{ 'Content-Type':'application/json', 'ngrok-skip-browser-warning':'true' },
+      body:JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.ok) {
+      requests.unshift({ req_id: data.req_id, name: `${fn} ${ln}`, email: em, room, division: divisionVal, reason: reasonEl.value, reason_subject, place_of_event, duration: selectedDuration, qty, event_start_date: eventStartDate, event_end_date: eventEndDate, status: 'pending', date: new Date().toISOString().split('T')[0] });
+      renderHistory();
+      showToast(`✅ Request ${data.req_id} submitted! Check your email.`, 'success');
+      resetForm();
+    } else {
+      showToast(`❌ ${data.error || 'Submission failed'}`, 'error');
+    }
+  } catch(err) {
+    showToast('❌ Cannot reach server. Make sure server.py + ngrok are running.', 'error');
+  } finally {
+    submitBtn.disabled = false; submitBtn.innerHTML = '📤 &nbsp; Send Voucher Request';
+  }
+}
+function resetForm() {
+  resetPlaceFields();
+  ['room','notes','reasonSubject','customDurationInput','customQtyInput','eventStartDate','eventEndDate']
+    .forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  document.querySelectorAll('input[name="reason"]').forEach(r => r.checked=false);
+  document.getElementById('reasonDetail').classList.remove('visible');
+  document.getElementById('dateRangeBlock').classList.remove('visible');
+  document.getElementById('customDurationWrap').classList.remove('visible');
+  document.getElementById('customQtyWrap').classList.remove('visible');
+  document.getElementById('division').value = '';
+  document.getElementById('addDivWrap').classList.remove('visible');
+  document.getElementById('quantity').value = '1';
+  document.querySelectorAll('.duration-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector('[data-value="1 Day"]').classList.add('active');
+  selectedDuration = '1 Day';
+  document.getElementById('previewPlaceRow').style.display = 'none';
+  document.getElementById('previewDatesRow').style.display = 'none';
+  updatePreview();
+}
+// ══════════════════════════════════════════════════
+//  HISTORY
+// ══════════════════════════════════════════════════
+function renderHistory() {
+  const container = document.getElementById('requestHistory');
+  document.getElementById('historyCount').textContent = requests.length + ' TOTAL';
+  if (!requests.length) {
+    container.innerHTML = `<div style="text-align:center;padding:32px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:13px;">No requests in this session</div>`;
+    return;
+  }
+  const icons  = { pending:'⏳', approved:'✅' };
+  const rIcons = { Visitor:'👤', Event:'🎉' };
+  container.innerHTML = requests.map(r => `
+    <div class="request-item">
+      <div class="req-left">
+        <div class="req-icon ${r.status}">${icons[r.status]||'⏳'}</div>
+        <div class="req-info">
+          <h4>${r.req_id} — ${r.duration} × ${r.qty}</h4>
+          <div class="req-meta">${r.name} · ${r.division} · ${rIcons[r.reason]||''} ${r.reason||''}</div>
+          ${r.reason_subject ? `<div class="req-subject">📌 ${r.reason_subject}</div>` : ''}
+          ${r.place_of_event  ? `<div class="req-place">📍 ${r.place_of_event}</div>` : ''}
+          ${r.room            ? `<div class="req-meta" style="color:var(--muted);">🚪 ${r.room}</div>` : ''}
+          ${(r.event_start_date||r.event_end_date) ? `<div class="req-subject" style="color:var(--accentG);">📅 ${r.event_start_date||'?'} → ${r.event_end_date||'?'}</div>` : ''}
+        </div>
+      </div>
+      <div class="req-right">
+        <div class="status-tag ${r.status}">${r.status.toUpperCase()}</div>
+        <div class="req-date">${r.date}</div>
+      </div>
+    </div>`).join('');
+}
+// ══════════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════════
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = `toast ${type}`; t.style.display = 'flex';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.style.display = 'none'; }, 5000);
+}
+renderHistory();
+</script>
+</body>
+</html>
